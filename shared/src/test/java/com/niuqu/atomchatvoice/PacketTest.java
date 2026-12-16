@@ -11,6 +11,7 @@ public class PacketTest {
             var b=new Peer(UUID.randomUUID(),"Bob","red",new Object(),y::add);
             var c=new Peer(UUID.randomUUID(),"Carol","blue",new Object(),z::add);
             for(Peer p:List.of(a,b,c))server.receive(p,"hello");
+            server.receive(b,"wave160");
             x.clear();y.clear();z.clear();
             String route=switch(scope){case "private"->"private:"+b.id();case "team"->"team:red";default->"public";};
             short[] pcm=new short[Recording.LIMIT];
@@ -20,6 +21,8 @@ public class PacketTest {
             int index=0;
             for(byte[] part:VoiceRelay.split(original))server.receive(a,"part "+index+++" "+Codec.encode(part));
             server.receive(a,"end");
+            assert Codec.decode(x.get(0).split(" ")[6]).length==24;
+            assert Codec.decode(y.get(0).split(" ")[6]).length==160;
             assert x.size()==2 && x.get(1).equals("ack") && y.size()==1 && z.size()==(scope.equals("public")?1:0);
             String key=y.get(0).split(" ")[1];
             server.receive(b,"play "+key);

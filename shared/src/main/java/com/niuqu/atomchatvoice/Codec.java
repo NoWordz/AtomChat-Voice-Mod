@@ -17,14 +17,26 @@ final class Codec {
         for(int i=0;i<b.length;i++)out[i]=(short)Math.round(Math.copySign(32767*Math.expm1(Math.min(127,Math.abs((int)b[i]))*Math.log(256)/127)/255,b[i]));
         return out;
     }
-    static byte[] summary(byte[] bytes){
-        byte[] result=new byte[24];
-        for(int i=0;i<24;i++){
-            int offset=Math.min(bytes.length-1,(int)((long)i*bytes.length/24));
-            short[] pcm=unpack(java.util.Arrays.copyOfRange(bytes,offset,Math.min(bytes.length,offset+512)));
-            Spectrum s=new Spectrum(pcm,pcm.length);
-            for(int k=0;k<24;k++)result[k]=(byte)Math.max(result[k],Math.min(127,Math.round(127*Math.sqrt(s.band(k)))));
+    static final int BINS=160;
+    static byte level(double rms,double ceiling){
+        double db=20*Math.log10(Math.max(1e-5,rms));
+        return (byte)Math.round(127*Math.max(0,Math.min(1,(db+60)/(60+ceiling))));
+    }
+    static byte[] summary(byte[] data){
+        double[] power=new double[128];
+        for(int i=0;i<128;i++) power[i]=Math.pow(Math.expm1(i*Math.log(256)/127)/255,2);
+        double[] rms=new double[BINS];
+        double peak=.01;
+        for(int i=0;i<BINS;i++){
+            int start=i*data.length/BINS,end=Math.max(start+1,(i+1)*data.length/BINS);
+            double sum=0;
+            for(int k=start;k<end;k++)sum+=power[Math.min(127,Math.abs((int)data[k]))];
+            rms[i]=Math.sqrt(sum/(end-start));
+            peak=Math.max(peak,rms[i]);
         }
+        double ceiling=Math.max(-24,20*Math.log10(peak));
+        byte[] result=new byte[BINS];
+        for(int i=0;i<BINS;i++)result[i]=level(rms[i],ceiling);
         return result;
     }
 }

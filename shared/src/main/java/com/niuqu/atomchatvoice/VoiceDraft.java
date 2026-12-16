@@ -19,6 +19,10 @@ public final class VoiceDraft implements AutoCloseable {
     private Device device;
     private volatile long generation;
     private volatile Spectrum spectrum;
+    private final byte[] history=new byte[Codec.BINS];
+    private double ceiling=-24;
+    synchronized void waveform(byte[] target){System.arraycopy(history,0,target,0,history.length);}
+    synchronized AudioDevice output(){return previewReady() && device instanceof AudioDevice d && !d.finished()?d:null;}
     private Exception failure;
 
     public VoiceDraft() { this(AudioDevice::new); }
@@ -47,7 +51,12 @@ public final class VoiceDraft implements AutoCloseable {
         }
     }
     private synchronized void meter(long id, Spectrum sample) {
-        if (generation == id) spectrum = sample;
+        if (generation != id) return;
+        spectrum = sample;
+        ceiling=Math.max(-24,Math.max(ceiling-.35,20*Math.log10(Math.max(.00001,sample.rms))));
+        int value=Codec.level(sample.rms,ceiling);
+        System.arraycopy(history,1,history,0,history.length-1);
+        history[history.length-1]=(byte)Math.max(value,history[history.length-2]*.58);
     }
     private synchronized void failed(long id, Exception error, boolean input) {
         if (generation != id) return;
@@ -71,8 +80,11 @@ public final class VoiceDraft implements AutoCloseable {
         else releaseDevice();
     }
     public synchronized boolean idle() { return recording==null && pending==null; }
+    synchronized void stopListening(){if(previewReady())releaseDevice();}
     public synchronized void listen() {
         if (!previewReady()) return;
+        AudioDevice current=output();
+        if(current!=null && current.playingClip()){current.toggle();return;}
         releaseDevice();
         long id = ++generation;
         try {
@@ -98,6 +110,8 @@ public final class VoiceDraft implements AutoCloseable {
         owner = null;
         pending = null;
         spectrum = null;
+        java.util.Arrays.fill(history,(byte)0);
+        ceiling=-24;
         if (recording != null) recording.cancel();
         recording = null;
         releaseDevice();

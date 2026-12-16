@@ -1,6 +1,6 @@
 {
   "atomchatvoice.title": "Voice messages",
-  "atomchatvoice.warning": "You are about to use voice messages. Other players can hear what you send",
+  "atomchatvoice.warning": "Other players can hear what you send. Choose Confirm or Do not show again to start recording",
   "atomchatvoice.remember": "Do not show again",
   "atomchatvoice.confirm": "Confirm",
   "atomchatvoice.team": "Team voice message",

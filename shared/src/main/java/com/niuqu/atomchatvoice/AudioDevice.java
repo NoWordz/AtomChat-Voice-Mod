@@ -27,10 +27,25 @@ public final class AudioDevice implements VoiceDraft.Device {
         worker.start();
     }
     private boolean started;
+    private boolean paused, clip;
+    synchronized boolean playingClip(){return clip && !closed;}
+    boolean finished(){return closed;}
+    synchronized boolean paused(){return paused;}
+    synchronized void toggle(){
+        if(!playingClip())return;
+        paused=!paused;
+        notifyAll();
+        if(active!=null && active.isOpen()){
+            if(paused)active.stop();else active.start();
+        }
+    }
+    synchronized float fraction(int frames){
+        return active instanceof SourceDataLine && frames>0 ? Math.min(1,active.getLongFramePosition()/(float)frames):0;
+    }
     private synchronized boolean activate(DataLine line) {
         if (closed) return false;
         active = line;
-        line.start();
+        if(!paused)line.start();
         return true;
     }
     public void capture(Recording draft, Consumer<Spectrum> update) {
@@ -52,7 +67,8 @@ public final class AudioDevice implements VoiceDraft.Device {
             }
         });
     }
-    public void play(short[] samples) {
+    public synchronized void play(short[] samples) {
+        clip=true;
         if (samples.length==0 || samples.length>Recording.LIMIT) throw new IllegalArgumentException();
         launch(() -> {
             try (var output = AudioSystem.getSourceDataLine(FORMAT)) {
@@ -61,12 +77,36 @@ public final class AudioDevice implements VoiceDraft.Device {
                 if (!activate(output)) return;
                 byte[] bytes = new byte[2*samples.length];
                 ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(samples);
-                if (output.write(bytes,0,bytes.length)==bytes.length && !closed) output.drain();
+                writeAll(output,bytes);
             }
         });
     }
+    void writeAll(SourceDataLine output,byte[] bytes) throws InterruptedException,LineUnavailableException {
+        int offset=0;
+        while(true){
+            synchronized(this){
+                while(paused && !closed)wait();
+                if(closed)return;
+            }
+            if(offset==bytes.length){
+                output.drain();
+                synchronized(this){if(!paused)return;}
+            }else{
+                int n=output.write(bytes,offset,bytes.length-offset);
+                if(n==0){
+                    synchronized(this){
+                        if(closed)return;
+                        if(!output.isOpen())throw new LineUnavailableException("Output stopped");
+                        if(!paused)wait(10);
+                    }
+                }
+                offset+=n;
+            }
+        }
+    }
     public synchronized void close() {
         closed = true;
-        if (active != null) { active.close(); active = null; }
+        notifyAll();
+        if (active != null) { active.stop(); active.flush(); active.close(); active = null; }
     }
 }

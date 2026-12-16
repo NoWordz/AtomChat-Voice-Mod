@@ -7,6 +7,6 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 public final class ForgeEntry {
     public ForgeEntry() {
         if(!Compatibility.available())return; VoiceServer.install();
-        if (FMLEnvironment.dist.isClient()) VoiceClient.install();
+        if (FMLEnvironment.dist.isClient() && Compatibility.clientAvailable()) VoiceClient.install();
     }
 }

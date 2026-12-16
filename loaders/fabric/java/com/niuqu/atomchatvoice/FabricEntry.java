@@ -6,6 +6,6 @@ public final class FabricEntry implements net.fabricmc.api.ModInitializer, Clien
     public void onInitialize() { if(!Compatibility.available())return; VoiceServer.install(); }
     @Override
     public void onInitializeClient() {
-        if(Compatibility.available()) VoiceClient.install();
+        if(Compatibility.clientAvailable()) VoiceClient.install();
     }
 }

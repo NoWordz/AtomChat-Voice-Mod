@@ -8,6 +8,6 @@ public final class NeoForgeEntry {
     public NeoForgeEntry(Dist dist) {
         if(!Compatibility.available())return; VoiceServer.install();
         if (dist != Dist.CLIENT) return;
-        if(Compatibility.available()) VoiceClient.install();
+        if(Compatibility.clientAvailable()) VoiceClient.install();
     }
 }

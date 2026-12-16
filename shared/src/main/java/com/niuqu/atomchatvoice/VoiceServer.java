@@ -8,6 +8,7 @@ public final class VoiceServer implements LiveChannel.Server {
     static final String CHANNEL="atomchatvoice:1";
     private final VoiceRelay relay=new VoiceRelay();
     private final Map<UUID,Peer> peers=new HashMap<>();
+    private final Set<UUID> dense=new HashSet<>();
     private final Map<UUID,Long> last=new HashMap<>();
     private final Map<UUID,Map<String,Map<UUID,ReactionWire.Member>>> reactions=new HashMap<>();
     private record Stream(UUID clip,int index){}
@@ -17,7 +18,7 @@ public final class VoiceServer implements LiveChannel.Server {
     public void leave(UUID id){
         Peer old=peers.remove(id);
         if(old!=null) relay.leave(id,old.connection());
-        last.remove(id);playing.remove(id);
+        dense.remove(id);last.remove(id);playing.remove(id);
         if(old!=null)for(Peer other:peers.values())other.send("offline "+id);
         if(peers.isEmpty()) reactions.clear();
     }
@@ -38,6 +39,7 @@ public final class VoiceServer implements LiveChannel.Server {
         if(now>=nextSweep){relay.expire(now);reactions.keySet().removeIf(k->!relay.exists(k));nextSweep=now+1000;}
     }
     private void hello(Peer p){
+        if(peers.containsKey(p.id()) && peers.get(p.id()).connection()!=p.connection())leave(p.id());
         if(!peers.containsKey(p.id()))for(Peer other:peers.values()){
             other.send("online "+p.id());p.send("online "+other.id());
         }
@@ -50,6 +52,7 @@ public final class VoiceServer implements LiveChannel.Server {
         Peer known=peers.get(id);
         if(known==null || known.connection()!=conn || !p.allowed())return;
         if(!Objects.equals(known.team(),p.team()))hello(p);
+        if(data.equals("wave160")){dense.add(id);return;}
         if(data.equals("cancel")){relay.discard(id);return;}
         if(!peers.containsKey(id))return;
         String[] parts=data.split(" ",3);
@@ -64,10 +67,17 @@ public final class VoiceServer implements LiveChannel.Server {
                 if(key==null){p.send("failed");return;}
                 String route=relay.route(key);
                 if(route.startsWith("private:") && !peers.get(UUID.fromString(route.substring(8))).allowed()){p.send("failed");return;}
-                String summary=Codec.encode(Codec.summary(relay.read(key,id,conn,now)));
+                byte[] levels=Codec.summary(relay.read(key,id,conn,now));
+                byte[] legacy=new byte[24];
+                for(int i=0;i<levels.length;i++){
+                    int bin=i*legacy.length/levels.length;
+                    legacy[bin]=(byte)Math.max(legacy[bin],levels[i]);
+                }
+                String full=Codec.encode(levels), compact=Codec.encode(legacy);
                 for(Peer recipient:peers.values()){
                     if(!relay.allowed(key,recipient.id(),recipient.connection(),now))continue;
                     Peer partner=route.startsWith("private:")?(recipient.id().equals(id)?peers.get(UUID.fromString(route.substring(8))):p):null;
+                    String summary=dense.contains(recipient.id())?full:compact;
                     recipient.send("clip "+key+" "+id+" "+Codec.text(p.name())+" "+(partner==null?(route.equals("public")?"public":"team"):partner.id()+":"+Codec.text(partner.name()))+" "+relay.size(key)+" "+summary+" "+Codec.text(p.displayName()));
                 }
                 p.send("ack");

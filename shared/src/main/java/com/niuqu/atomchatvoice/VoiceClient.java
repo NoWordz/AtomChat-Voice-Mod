@@ -42,7 +42,7 @@ public final class VoiceClient implements LiveChannel.Client {
     }
     private void buttons(){
         Path mic=Path.makeFromSVGString("M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8");
-        ComposerUi.buttons().add("atomchatvoice:mic",new ComposerUi.Button(mic,c->press(c,false),ComposerUi.ButtonShape.SQUARE),Position.before(ComposerUi.SEND_BUTTON));
+        ComposerUi.buttons().add("atomchatvoice:mic",new ComposerUi.Button(mic,c->press(c,false),ComposerUi.ButtonShape.SQUARE).besideSend(()->editor!=null),Position.before(ComposerUi.SEND_BUTTON));
         ComposerUi.menu().add("atomchatvoice:team",new ComposerUi.MenuItem(PREFIX+"team",mic,c->press(c,true)),Position.last());
     }
     public void connected(Consumer<String> send){disconnected();connection=new Object();transmit=send;helloAt=System.currentTimeMillis()+15000;previouslyAllowed=true;send.accept("hello");}
@@ -52,7 +52,7 @@ public final class VoiceClient implements LiveChannel.Client {
     }
     private void stopPlayback(){if(playback!=null)playback.close();playing=null;playback=null;requested=null;audio=null;received=0;}
     private void press(ComposerUi.Context c,boolean group){
-        if(editor!=null){if(editor.draft.previewReady())editor.draft.listen();else editor.draft.stop();return;}
+        if(editor!=null){if(editor.draft.previewReady()){stopPlayback();editor.draft.listen();}else editor.draft.stop();return;}
         String route=group?(team==null?null:"team:"+team):c.destination();
         if(!allowed() || route==null || route.startsWith("private:") && !online.contains(UUID.fromString(route.substring(8))) || group && !"public".equals(c.destination())){c.notice(PREFIX+"offline");return;}
         if(!AudioDevice.available()){c.notice(PREFIX+"missing");return;}
@@ -68,31 +68,25 @@ public final class VoiceClient implements LiveChannel.Client {
         if(confirmed || Files.isRegularFile(PREF))confirm.accept(false);
         else c.warn(PREFIX+"title",PREFIX+"warning",PREFIX+"remember",PREFIX+"confirm",confirm);
     }
-    private static void bars(Canvas canvas,float x,float y,float w,float h,int color,byte[] levels){
-        try(Paint paint=new Paint().setColor(color).setAntiAlias(true)){
-            float step=w/24;
-            for(int i=0;i<24;i++){
-                float size=Math.max(1,h*.78f*levels[i]/127f);
-                canvas.drawRect(Rect.makeXYWH(x+step*(i+.18f),y+(h-size)/2,step*.64f,size),paint);
-            }
-        }
-    }
     private final class Editor implements ChatEditor {
         final VoiceDraft draft=new VoiceDraft(); final String route;
         final ComposerUi.Context context;
-        List<byte[]> parts;int index;long deadline;byte[] preview;
+        List<byte[]> parts;int index;long deadline;byte[] preview; final byte[] values=new byte[Codec.BINS];
         Editor(String route,ComposerUi.Context context){this.route=route;this.context=context;}
         public void draw(Host host,Canvas canvas,Area area){
-            byte[] values=new byte[24];Spectrum spectrum=draft.spectrum();
-            if(spectrum!=null)for(int i=0;i<24;i++)values[i]=(byte)Math.min(127,Math.round(127*Math.sqrt(spectrum.band(i))));
+            draft.waveform(values);
             if(draft.previewReady() && preview==null)preview=Codec.summary(Codec.pack(draft.preview()));
             float offset=route.startsWith("team:")?area.height():0;
             if(offset>0)groupIcon(canvas,area.x(),area.y(),offset,host.accent());
-            bars(canvas,area.x()+offset,area.y(),area.width()-offset,area.height(),host.accent(),preview==null?values:preview);
+            int samples=draft.samples(),seconds=samples/Recording.RATE;
+            AudioDevice out=draft.output();
+            boolean live=out!=null && out.playingClip();
+            VoiceWave.draw(canvas,area.x()+offset,area.y(),area.width()-offset,area.height(),host.accent(),preview==null?values:preview,
+                seconds==60?"01:00":(seconds<10?"00:0":"00:")+seconds,preview==null,live && !out.paused(),live?out.fraction(samples):-1);
         }
         public void key(Host h,int key,int scan,int mods){if(key==256)close();}
         public void character(Host h,int cp,int mods){}
-        public void pointer(Host h,Phase phase,float x,float y){if(phase==Phase.DOWN)draft.listen();}
+        public void pointer(Host h,Phase phase,float x,float y){if(phase==Phase.DOWN && draft.previewReady()){stopPlayback();draft.listen();}}
         public boolean finished(){return draft.idle();}
         public void close(){if(parts!=null && transmit!=null)transmit.accept("cancel");parts=null;
             if(draft.failure()!=null)context.notice(PREFIX+"missing");draft.close();if(editor==this)editor=null;}
@@ -135,9 +129,14 @@ public final class VoiceClient implements LiveChannel.Client {
         public float width(float h){return h*(4+11*(float)Math.sqrt(length/(double)Recording.LIMIT));}
         public void draw(Canvas canvas,float x,float y,float w,float h,int color){
             if(scoped()){float icon=Math.min(w/3,h);groupIcon(canvas,x,y,icon,color);x+=icon;w-=icon;}
-            bars(canvas,x,y,w,h,color,levels);
+            boolean live=playing==this && playback!=null && playback.playingClip();
+            VoiceWave.draw(canvas,x,y,w,h,color,levels,((length+Recording.RATE-1)/Recording.RATE)+"″",false,
+                live && !playback.paused(),live?playback.fraction(length):-1);
         }
-        public void activate(){if(!allowedNow() || length==0)return;stopPlayback();requested=this;audio=new byte[length];transmit.accept("play "+id);}
+        public void activate(){if(!allowedNow() || length==0 || editor!=null && !editor.draft.previewReady())return;
+            if(playing==this && playback!=null && playback.playingClip()){playback.toggle();return;}
+            if(editor!=null)editor.draft.stopListening();
+            stopPlayback();requested=this;audio=new byte[length];transmit.accept("play "+id);}
         public void react(String emoji){if(allowedNow())transmit.accept("react "+id+" "+Codec.text(emoji));}
     }
     public void receive(String data){
@@ -151,13 +150,15 @@ public final class VoiceClient implements LiveChannel.Client {
                 UUID key=UUID.fromString(a[1]),author=UUID.fromString(a[2]);String name=Codec.string(a[3]);
                 if(LiveBody.allowed(author,name))new Bubble(key,0,null,author,name,true).publish(key,author,name,self.equals(author),null,null,"[Team] ↪ ♫ "+Codec.string(a[4]));
             }else if(a.length==3 && a[0].equals("ready")){
+                transmit.accept("wave160");
                 String previous=team;self=UUID.fromString(a[1]);team=a[2].isEmpty()?null:Codec.string(a[2]);
                 if(!Objects.equals(previous,team))stopPlayback();
                 if(editor!=null && editor.route.startsWith("team:") && !editor.route.equals("team:"+team))editor.close();
             }else if(a.length==8 && a[0].equals("clip") && self!=null){
                 UUID id=UUID.fromString(a[1]),author=UUID.fromString(a[2]);
                 String name=Codec.string(a[3]);int count=Integer.parseInt(a[5]);byte[] levels=Codec.decode(a[6]);
-                if(!LiveBody.allowed(author,name) || a[4].equals("team") && team==null || count<1 || count>Recording.LIMIT || levels.length!=24 || name.length()>64)return;
+                if(!LiveBody.allowed(author,name) || a[4].equals("team") && team==null || count<1 || count>Recording.LIMIT || (levels.length!=24 && levels.length!=Codec.BINS) || name.length()>64)return;
+                for(byte level:levels)if(level<0)return;
                 UUID partner=null;String partnerName=null;
                 if(!a[4].equals("public") && !a[4].equals("team")){
                     String[] ref=a[4].split(":",2);if(ref.length!=2)return;
