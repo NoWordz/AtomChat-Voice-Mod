@@ -5,7 +5,7 @@ import java.nio.*;
 import java.util.function.Consumer;
 
 /** A single capture or playback, owned by the current conversation. */
-public final class AudioDevice implements AutoCloseable {
+public final class AudioDevice implements VoiceDraft.Device {
     static final AudioFormat FORMAT = new AudioFormat(Recording.RATE,16,1,true,false);
     private volatile DataLine active;
     private volatile boolean closed;
@@ -36,6 +36,7 @@ public final class AudioDevice implements AutoCloseable {
     public void capture(Recording draft, Consumer<Spectrum> update) {
         launch(() -> {
             try (var input = AudioSystem.getTargetDataLine(FORMAT)) {
+                if (closed || draft.state() != Recording.State.RECORDING) return;
                 input.open(FORMAT);
                 if (!activate(input)) return;
                 byte[] bytes = new byte[2*Spectrum.N];
@@ -55,6 +56,7 @@ public final class AudioDevice implements AutoCloseable {
         if (samples.length==0 || samples.length>Recording.LIMIT) throw new IllegalArgumentException();
         launch(() -> {
             try (var output = AudioSystem.getSourceDataLine(FORMAT)) {
+                if (closed) return;
                 output.open(FORMAT);
                 if (!activate(output)) return;
                 byte[] bytes = new byte[2*samples.length];

@@ -1,0 +1,10 @@
+{
+  "atomchatvoice.title": "语音消息",
+  "atomchatvoice.warning": "您将要使用语音功能，发出的语音可被他人听见",
+  "atomchatvoice.remember": "不再提示",
+  "atomchatvoice.confirm": "确定",
+  "atomchatvoice.team": "队伍语音",
+  "atomchatvoice.offline": "当前会话无法发送语音",
+  "atomchatvoice.missing": "未检测到可用的麦克风",
+  "atomchatvoice.failed": "语音发送失败，录音已保留，可重试"
+}

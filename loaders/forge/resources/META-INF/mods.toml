@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="atomchatvoice"
+version="${version}"
+authors="NIUQU"
+displayName="AtomChat: Voice"
+description="Record and play voice messages in AtomChat"
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.atomchatvoice]]
+modId="atomchat"
+mandatory=true
+versionRange="[1.2.3,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.atomchatvoice]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft},${upper})"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,10 @@
+{
+  "atomchatvoice.title": "Voice messages",
+  "atomchatvoice.warning": "You are about to use voice messages. Other players can hear what you send",
+  "atomchatvoice.remember": "Do not show again",
+  "atomchatvoice.confirm": "Confirm",
+  "atomchatvoice.team": "Team voice message",
+  "atomchatvoice.offline": "Voice is unavailable in this conversation",
+  "atomchatvoice.missing": "No microphone available",
+  "atomchatvoice.failed": "Voice message failed, recording kept for retry"
+}
