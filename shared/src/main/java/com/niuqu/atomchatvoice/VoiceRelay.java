@@ -2,7 +2,7 @@ package com.niuqu.atomchatvoice;
 
 import java.util.*;
 
-/** Server thread only. One byte per sample, 16 kHz mono. Never retain a player object after disconnect. */
+/** Server thread only. Bound compressed bytes independently of PCM duration. Never retain a player object after disconnect. */
 final class VoiceRelay {
     static final int BLOCK=4800;
     private static final int MAX_BYTES=32*1024*1024;
@@ -19,7 +19,7 @@ final class VoiceRelay {
     private int allocated;
 
     static List<byte[]> split(byte[] data) {
-        if(data.length<1 || data.length>Recording.LIMIT) throw new IllegalArgumentException();
+        if(data.length<1 || data.length>Codec.MAX_BYTES) throw new IllegalArgumentException();
         var parts=new ArrayList<byte[]>();
         for(int start=0;start<data.length;start+=BLOCK)
             parts.add(Arrays.copyOfRange(data,start,Math.min(start+BLOCK,data.length)));
@@ -65,7 +65,7 @@ final class VoiceRelay {
         return true;
     }
     boolean begin(UUID id,Object connection,String route,int size,long now) {
-        if(!connected(id,connection) || size<1 || size>Recording.LIMIT || route==null) return false;
+        if(!connected(id,connection) || size<1 || size>Codec.MAX_BYTES || route==null) return false;
         expire(now);
         if(pending.containsKey(id) || allocated+size>MAX_BYTES || clips.size()>=512) return false;
         Set<UUID> audience=new HashSet<>();
@@ -111,6 +111,7 @@ final class VoiceRelay {
         clips.put(key,new Clip(id,c.route,c.recipients,c.bytes,now+600000));
         return key;
     }
+    void reject(UUID key){allocated-=clips.remove(key).bytes.length;}
     UUID author(UUID key){return clips.get(key).author;}
     byte[] block(UUID key,UUID id,Object connection,long now,int index){
         if(!allowed(key,id,connection,now))return null;

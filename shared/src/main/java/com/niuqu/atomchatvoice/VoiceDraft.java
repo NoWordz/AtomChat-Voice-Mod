@@ -19,11 +19,39 @@ public final class VoiceDraft implements AutoCloseable {
     private Device device;
     private volatile long generation;
     private volatile Spectrum spectrum;
-    private final byte[] history=new byte[Codec.BINS];
+    private final LiveWave history=new LiveWave();
     private double ceiling=-24;
-    synchronized void waveform(byte[] target){System.arraycopy(history,0,target,0,history.length);}
+    synchronized float waveform(byte[] target,long now){return history.read(target,now);}
     synchronized AudioDevice output(){return previewReady() && device instanceof AudioDevice d && !d.finished()?d:null;}
     private Exception failure;
+    private Thread processing;
+    private byte[] packet;
+    private short[] decoded;
+    synchronized byte[] packet(){return packet;}
+    private void prepare(){
+        if(processing!=null || packet!=null)return;
+        releaseDevice();
+        long id=generation;
+        Recording take=recording;
+        processing=new Thread(()->{
+            try {
+                short[] pcm=take.preview();
+                VoiceAudio.clean(pcm);
+                byte[] bytes=Codec.pack(pcm);
+                short[] preview=Codec.unpack(bytes);
+                synchronized(this){
+                    if(generation!=id)return;
+                    packet=bytes;
+                    decoded=preview;
+                    processing=null;
+                }
+            }catch(RuntimeException | LinkageError e){
+                failed(id,new IllegalStateException("Voice processing failed",e),true);
+            }
+        },"AtomChat Voice processing");
+        processing.setDaemon(true);
+        processing.start();
+    }
 
     public VoiceDraft() { this(AudioDevice::new); }
     VoiceDraft(Function<Consumer<Exception>, Device> factory) { this.factory = factory; }
@@ -55,11 +83,11 @@ public final class VoiceDraft implements AutoCloseable {
         spectrum = sample;
         ceiling=Math.max(-24,Math.max(ceiling-.35,20*Math.log10(Math.max(.00001,sample.rms))));
         int value=Codec.level(sample.rms,ceiling);
-        System.arraycopy(history,1,history,0,history.length-1);
-        history[history.length-1]=(byte)Math.max(value,history[history.length-2]*.58);
+        history.push(value,System.nanoTime());
     }
     private synchronized void failed(long id, Exception error, boolean input) {
         if (generation != id) return;
+        System.getLogger("atomchatvoice").log(System.Logger.Level.WARNING,"Voice draft failed",error);
         failure = error;
         if (input) close();
         else releaseDevice();
@@ -68,7 +96,8 @@ public final class VoiceDraft implements AutoCloseable {
     public Spectrum spectrum() { return spectrum; }
     public synchronized int samples() { return recording == null ? 0 : recording.size(); }
     public synchronized boolean previewReady() {
-        return recording != null && recording.state() == Recording.State.PREVIEW;
+        if(recording!=null && recording.state()==Recording.State.PREVIEW)prepare();
+        return packet!=null;
     }
     public synchronized void changedTo(Object current) {
         if (!Objects.equals(owner, current)) close();
@@ -76,8 +105,8 @@ public final class VoiceDraft implements AutoCloseable {
     public synchronized void stop() {
         if (recording == null || previewReady()) return;
         recording.stop();
-        if (!previewReady()) close();
-        else releaseDevice();
+        if (recording.state()==Recording.State.PREVIEW) prepare();
+        else close();
     }
     public synchronized boolean idle() { return recording==null && pending==null; }
     synchronized void stopListening(){if(previewReady())releaseDevice();}
@@ -89,14 +118,13 @@ public final class VoiceDraft implements AutoCloseable {
         long id = ++generation;
         try {
             device = factory.apply(error -> failed(id, error, false));
-            device.play(recording.preview());
+            device.play(decoded.clone());
         } catch (RuntimeException error) { failed(id, error, false); }
     }
-    synchronized short[] preview(){return previewReady()?recording.preview():null;}
     public synchronized short[] send(Object destination) {
         changedTo(destination);
         if (!previewReady()) return null;
-        short[] pcm = recording.send();
+        short[] pcm = decoded.clone();
         close();
         return pcm;
     }
@@ -107,10 +135,14 @@ public final class VoiceDraft implements AutoCloseable {
         if (old != null) old.close();
     }
     public synchronized void close() {
+        if(processing!=null)processing.interrupt();
+        processing=null;
+        packet=null;
+        decoded=null;
         owner = null;
         pending = null;
         spectrum = null;
-        java.util.Arrays.fill(history,(byte)0);
+        history.clear();
         ceiling=-24;
         if (recording != null) recording.cancel();
         recording = null;

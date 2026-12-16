@@ -7,6 +7,17 @@ import java.util.Arrays;
 
 public class PlaybackTest {
     public static void main(String[] args) throws Exception {
+        var decoding=new CountDownLatch(1);
+        var cancelled=new CountDownLatch(1);
+        var device=new AudioDevice(e->{throw new AssertionError(e);});
+        device.playSource(()->{
+            decoding.countDown();
+            try{Thread.sleep(5000);}catch(InterruptedException e){cancelled.countDown();}
+            return new short[1];
+        });
+        assert decoding.await(2,TimeUnit.SECONDS);
+        device.close();
+        assert cancelled.await(2,TimeUnit.SECONDS);
         assert Compatibility.available();
         VoiceServer.install();
         AudioDevice d=new AudioDevice(e->{throw new AssertionError(e);});

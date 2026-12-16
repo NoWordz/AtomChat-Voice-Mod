@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-version = '0.1.0'
+version = '0.2.0'
 
 def matrix = [
     '1.20.1-fabric': [loader:'fabric', minecraft:'1.20.1', java:17, fabric:'0.16.9'],
@@ -27,13 +27,20 @@ layout.buildDirectory = layout.projectDirectory.dir("platforms/${targetId}/build
 base.archivesName = "atomchatvoice-${targetId}"
 
 repositories {
+    maven { url = 'https://maven.maxhenkel.de/releases'; content { includeGroup 'de.maxhenkel.opus4j'; includeGroup 'de.maxhenkel.rnnoise4j' } }
     mavenCentral()
     maven { url = 'https://maven.fabricmc.net/' }
     maven { url = 'https://maven.neoforged.net/releases' }
     maven { url = 'https://maven.minecraftforge.net/' }
 }
 
+configurations { audio { transitive = false } }
 dependencies {
+    for (lib in ['opus4j','rnnoise4j']) {
+        if (project.hasProperty('audioDir')) audio files(file(project.property('audioDir') + '/' + lib + '.jar'))
+        else audio "de.maxhenkel.$lib:$lib:2.1.3"
+    }
+    implementation files(configurations.audio)
     compileOnly files(host)
     compileOnly 'io.github.humbleui:skija-shared:0.143.18'
     compileOnly 'io.github.humbleui:types:0.2.0'
@@ -65,7 +72,13 @@ sourceSets.main {
 
 tasks.named('processResources') {
     filteringCharset = 'UTF-8'
-    def metadata = new LinkedHashMap(target) + [version: project.version]
+    def author = '扭曲（E33EPUS）'
+    def description = 'Send and receive voice messages in AtomChat'
+    def credits = 'Skija via AtomChat, Opus4J, RNNoise4J, Opus, RNNoise'
+    def metadata = new LinkedHashMap(target) + [version: project.version, modLicense: 'MIT',
+        modAuthor: author, modDescription: description, modCredits: credits,
+        fabricAuthors: groovy.json.JsonOutput.toJson([author]),
+        fabricDescription: groovy.json.JsonOutput.toJson(description)]
     inputs.properties(metadata)
     filesMatching(['fabric.mod.json', 'META-INF/*.toml']) { expand(metadata) }
 }
@@ -76,6 +89,11 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('jar') {
+    from('LICENSE')
+    from({ configurations.audio.collect { zipTree(it) } }) {
+        exclude 'META-INF/**'
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    }
     archiveFileName = "AtomChat-Voice-${target.loader.capitalize()}-${target.minecraft}-v${project.version}.jar"
     preserveFileTimestamps = false
     reproducibleFileOrder = true

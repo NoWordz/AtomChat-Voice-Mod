@@ -7,7 +7,7 @@ public class VoiceRelayTest {
         UUID a=UUID.randomUUID(), b=UUID.randomUUID(), c=UUID.randomUUID();
         Object alice=new Object(), bob=new Object(), eve=new Object();
         relay.join(a,alice,"red"); relay.join(b,bob,"red"); relay.join(c,eve,"blue");
-        byte[] data=new byte[Recording.LIMIT]; new Random(4).nextBytes(data);
+        byte[] data=new byte[Codec.MAX_BYTES]; new Random(4).nextBytes(data);
         for (String route:List.of("public","private:"+b,"team:red")) {
             var chunks=VoiceRelay.split(data);
             assert relay.begin(a,alice,route,data.length,0);
@@ -26,7 +26,7 @@ public class VoiceRelayTest {
         }
         assert !relay.begin(a,alice,"private:unknown",20,0);
         assert !relay.begin(a,alice,"team:blue",20,0);
-        assert !relay.begin(a,alice,"public",Recording.LIMIT+1,0);
+        assert !relay.begin(a,alice,"public",Codec.MAX_BYTES+1,0);
         assert relay.begin(a,alice,"public",20,0);
         assert !relay.append(a,alice,1,new byte[20],10);
         assert relay.finish(a,alice,20)==null;

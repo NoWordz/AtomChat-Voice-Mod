@@ -6,6 +6,7 @@ public class PacketTest {
         if(!PacketTest.class.desiredAssertionStatus())throw new AssertionError();
         for(String scope:List.of("public","private","team")){
             var server=new VoiceServer();
+            UUID ticket=UUID.randomUUID();
             var x=new ArrayList<String>();var y=new ArrayList<String>();var z=new ArrayList<String>();
             var a=new Peer(UUID.randomUUID(),"Alice","red",new Object(),x::add);
             var b=new Peer(UUID.randomUUID(),"Bob","red",new Object(),y::add);
@@ -15,22 +16,24 @@ public class PacketTest {
             x.clear();y.clear();z.clear();
             String route=switch(scope){case "private"->"private:"+b.id();case "team"->"team:red";default->"public";};
             short[] pcm=new short[Recording.LIMIT];
-            for(int i=0;i<pcm.length;i++)pcm[i]=(short)(12000*Math.sin(2*Math.PI*i*440/16000));
+            for(int i=0;i<pcm.length;i++)pcm[i]=(short)(12000*Math.sin(2*Math.PI*i*440/Recording.RATE));
             byte[] original=Codec.pack(pcm);
-            server.receive(a,"begin "+Codec.text(route)+" "+original.length);
+            assert original.length < 480000;
+            server.receive(a,"upload "+ticket+" begin "+Codec.text(route)+" "+original.length);
+            server.receive(a,"upload "+UUID.randomUUID()+" cancel");
             int index=0;
-            for(byte[] part:VoiceRelay.split(original))server.receive(a,"part "+index+++" "+Codec.encode(part));
-            server.receive(a,"end");
+            for(byte[] part:VoiceRelay.split(original))server.receive(a,"upload "+ticket+" part "+index+++" "+Codec.encode(part));
+            server.receive(a,"upload "+ticket+" end");
             assert Codec.decode(x.get(0).split(" ")[6]).length==24;
             assert Codec.decode(y.get(0).split(" ")[6]).length==160;
-            assert x.size()==2 && x.get(1).equals("ack") && y.size()==1 && z.size()==(scope.equals("public")?1:0);
+            assert x.size()==2 && x.get(1).equals("ack "+ticket) && y.size()==1 && z.size()==(scope.equals("public")?1:0);
             String key=y.get(0).split(" ")[1];
             server.receive(b,"play "+key);
             assert y.size()==1;for(int t=0;t<50;t++)server.tick(b);
             var restored=new java.io.ByteArrayOutputStream();
             for(String line:y.subList(1,y.size()))restored.writeBytes(Codec.decode(line.split(" ")[3]));
             assert Arrays.equals(original,restored.toByteArray());
-            assert Math.abs(new Spectrum(Codec.unpack(original),original.length).peakHz-440)<16;
+            assert Math.abs(new Spectrum(Codec.unpack(original),pcm.length).peakHz-440)<16;
             if(!scope.equals("public")){
                 server.receive(c,"play "+key);assert z.get(z.size()-1).equals("error");
                 server.receive(c,"react "+key+" "+Codec.text("👍"));assert z.get(z.size()-1).equals("error") && x.size()==2;

@@ -13,6 +13,12 @@ public class VoiceDraftTest {
         public void play(short[] pcm) { played = pcm; }
         public void close() { closed = true; }
     }
+    static void await(VoiceDraft draft){
+        long end=System.nanoTime()+30_000_000_000L;
+        while(!draft.previewReady() && draft.failure()==null && System.nanoTime()<end)
+            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+        assert draft.previewReady():draft.failure();
+    }
     public static void main(String[] args) {
         if (!VoiceDraftTest.class.desiredAssertionStatus()) throw new AssertionError();
         var devices = new java.util.ArrayList<Fake>();
@@ -36,9 +42,13 @@ public class VoiceDraftTest {
         assert draft.send("public") == null;
         draft.stop();
         assert mic.closed;
+        await(draft);
+        assert Arrays.equals(mic.input.preview(),pcm);
+        short[] remote=Codec.unpack(draft.packet());
+        assert remote.length==pcm.length;
         draft.listen();
-        assert Arrays.equals(devices.get(1).played, pcm);
-        assert Arrays.equals(draft.send("public"), pcm);
+        assert Arrays.equals(devices.get(1).played, remote);
+        assert Arrays.equals(draft.send("public"), remote);
         assert devices.get(1).closed && draft.send("public") == null;
         assert draft.request("team:red", false) == null;
         assert devices.size() == 2;
@@ -47,6 +57,7 @@ public class VoiceDraftTest {
         assert draft.failure() == null;
         var team = devices.get(2);
         for (int i=0;i<1900;i++) team.input.append(pcm, pcm.length);
+        await(draft);
         assert draft.previewReady() && team.input.size() == Recording.LIMIT;
         assert draft.send("public") == null;
         assert team.closed && team.input.size() == 0;

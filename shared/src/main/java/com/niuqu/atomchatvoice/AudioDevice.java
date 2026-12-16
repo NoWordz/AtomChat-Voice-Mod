@@ -18,7 +18,7 @@ public final class AudioDevice implements VoiceDraft.Device {
     private synchronized void launch(Task task) {
         if (started || closed) throw new IllegalStateException();
         started = true;
-        Thread worker = new Thread(() -> {
+        worker = new Thread(() -> {
             try { task.run(); }
             catch (Exception error) { if (!closed) failure.accept(error); }
             finally { close(); }
@@ -27,20 +27,23 @@ public final class AudioDevice implements VoiceDraft.Device {
         worker.start();
     }
     private boolean started;
+    private Thread worker;
     private boolean paused, clip;
+    private final PlaybackClock clock=new PlaybackClock();
     synchronized boolean playingClip(){return clip && !closed;}
     boolean finished(){return closed;}
     synchronized boolean paused(){return paused;}
     synchronized void toggle(){
         if(!playingClip())return;
         paused=!paused;
+        clock.rebase(System.nanoTime());
         notifyAll();
         if(active!=null && active.isOpen()){
             if(paused)active.stop();else active.start();
         }
     }
     synchronized float fraction(int frames){
-        return active instanceof SourceDataLine && frames>0 ? Math.min(1,active.getLongFramePosition()/(float)frames):0;
+        return active instanceof SourceDataLine && frames>0 ? clock.read(active.getLongFramePosition(),frames,System.nanoTime(),paused):0;
     }
     private synchronized boolean activate(DataLine line) {
         if (closed) return false;
@@ -68,9 +71,17 @@ public final class AudioDevice implements VoiceDraft.Device {
         });
     }
     public synchronized void play(short[] samples) {
-        clip=true;
         if (samples.length==0 || samples.length>Recording.LIMIT) throw new IllegalArgumentException();
+        playSource(()->samples);
+    }
+    synchronized void playPacket(byte[] bytes,int length){
+        playSource(()->VoiceAudio.decode(bytes,length));
+    }
+    synchronized void playSource(java.util.function.Supplier<short[]> source){
+        clip=true;
         launch(() -> {
+            short[] samples=source.get();
+            if(closed)return;
             try (var output = AudioSystem.getSourceDataLine(FORMAT)) {
                 if (closed) return;
                 output.open(FORMAT);
@@ -106,6 +117,7 @@ public final class AudioDevice implements VoiceDraft.Device {
     }
     public synchronized void close() {
         closed = true;
+        if(worker!=null && worker!=Thread.currentThread())worker.interrupt();
         notifyAll();
         if (active != null) { active.stop(); active.flush(); active.close(); active = null; }
     }

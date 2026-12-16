@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /** One object per confirmed capture. Old capture callbacks cannot append to a new draft. */
 public final class Recording {
-    public static final int RATE = 16000, LIMIT = RATE * 60;
+    public static final int RATE = 48000, LIMIT = RATE * 60;
     public enum State { RECORDING, PREVIEW, CANCELLED, SENT }
     private State state = State.RECORDING;
     private short[] samples = new short[LIMIT];
@@ -23,8 +23,58 @@ public final class Recording {
     public synchronized void stop() {
         if (state == State.RECORDING) {
             if (size == 0) cancel();
-            else state = State.PREVIEW;
+            else {
+                boolean mostlyRumble = suppressRumble();
+                if (!mostlyRumble) liftQuietClip();
+                state = State.PREVIEW;
+            }
         }
+    }
+    // Estimate sub-bass energy first, so clean clips bypass filtering entirely.
+    private boolean suppressRumble() {
+        double k = Math.tan(Math.PI * 80 / RATE);
+        double norm = 1 / (1 + Math.sqrt(2)*k + k*k);
+        double a1 = 2*(k*k-1)*norm, a2 = (1-Math.sqrt(2)*k+k*k)*norm;
+        double x1=0, x2=0, y1=0, y2=0, low=0, total=0;
+        for (int i=0; i<size; i++) {
+            double x=samples[i];
+            double y=k*k*norm*(x+2*x1+x2)-a1*y1-a2*y2;
+            low+=y*y;
+            total+=x*x;
+            x2=x1; x1=x; y2=y1; y1=y;
+        }
+        if (low < total*.08 || low < size*64.0*64) return false;
+        x1=x2=samples[0]; y1=y2=0;
+        for (int i=0; i<size; i++) {
+            double x=samples[i];
+            double y=norm*(x-2*x1+x2)-a1*y1-a2*y2;
+            samples[i]=(short)Math.round(Math.max(Short.MIN_VALUE,Math.min(Short.MAX_VALUE,y)));
+            x2=x1; x1=x; y2=y1; y1=y;
+        }
+        // Don't amplify the remaining hum when sub-bass dominates the take.
+        return low > total*.7;
+    }
+    // One gain for the entire take: preserve pauses and leave normal recordings alone.
+    private void liftQuietClip() {
+        int peak = 0;
+        boolean active = false;
+        for (int start = 0; start < size; start += Spectrum.N) {
+            int end = Math.min(start + Spectrum.N, size);
+            long sum = 0, squares = 0;
+            for (int i = start; i < end; i++) {
+                int s = samples[i];
+                peak = Math.max(peak, Math.abs(s));
+                if (peak >= 8000) return;
+                sum += s;
+                squares += s * s;
+            }
+            int n = end - start;
+            // Ignore DC and near-silence (AC RMS below about -48 dBFS).
+            if (squares * n - sum * sum >= 128L * 128 * n * n) active = true;
+        }
+        if (!active) return;
+        double gain = Math.min(4, 8000.0 / peak);
+        for (int i = 0; i < size; i++) samples[i] = (short)Math.round(samples[i] * gain);
     }
     public synchronized short[] preview() {
         if (state != State.PREVIEW) throw new IllegalStateException(state.name());
