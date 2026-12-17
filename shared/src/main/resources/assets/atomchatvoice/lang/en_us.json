@@ -1,6 +1,8 @@
 {
+  "key.atomchatvoice.settings": "Open voice settings",
+  "atomchatvoice.summary": "[Voice]",
   "atomchatvoice.title": "Voice messages",
-  "atomchatvoice.warning": "Others can hear your voice messages. Press V in game to open settings and choose a microphone. Select Confirm or Do not show again to record",
+  "atomchatvoice.warning": "Others can hear your voice messages. Press the voice settings key (default V) in game to open settings and choose a microphone. Select Confirm or Do not show again to record",
   "atomchatvoice.remember": "Do not show again",
   "atomchatvoice.confirm": "Confirm",
   "atomchatvoice.team": "Team voice message",
@@ -11,5 +13,11 @@
   "atomchatvoice.device.default": "System default microphone",
   "atomchatvoice.device.none": "No microphone detected",
   "atomchatvoice.device.unavailable": "Selected microphone unavailable, choose another",
-  "atomchatvoice.device.save_error": "Could not save microphone settings"
+  "atomchatvoice.device.save_error": "Could not save microphone settings",
+  "atomchatvoice.gain": "Input sensitivity",
+  "atomchatvoice.level": "Input level",
+  "atomchatvoice.start": "Start local monitoring",
+  "atomchatvoice.stop": "Stop monitoring",
+  "atomchatvoice.test_error": "Check microphone and output device",
+  "atomchatvoice.headphones": "Use headphones • Esc to close"
 }

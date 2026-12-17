@@ -16,13 +16,20 @@ final class VoiceWave {
     private static final Path PAUSE=Path.makeFromSVGString("M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z");
     static void draw(Canvas canvas,float x,float y,float w,float h,int color,byte[] levels,float offsetBars,
                      String label,boolean recording,boolean running,float progress){
+        paint(canvas,x,y,w,h,color,levels,offsetBars,label,recording,running,progress,!recording);
+    }
+    static void banner(Canvas canvas,float x,float y,float w,float h,int color,byte[] levels,String duration){
+        paint(canvas,x,y,w,h,color,levels,0,duration,false,false,-1,false);
+    }
+    private static void paint(Canvas canvas,float x,float y,float w,float h,int color,byte[] levels,float offsetBars,
+                              String label,boolean recording,boolean running,float progress,boolean controls){
         if(w<=0 || h<=0)return;
         float cy=y+h/2, icon=Math.min(w*.2f,h*.73f);
         int save=canvas.save();
         try(Paint p=new Paint().setColor(color).setAntiAlias(true);
             Font font=new Font(FACE,Math.min(h*.50f,w/(label.length()*2f)))){
             canvas.clipRect(Rect.makeXYWH(x,y,w,h));
-            if(!recording){
+            if(controls){
                 canvas.save();
                 canvas.translate(x,cy-icon/2);
                 canvas.scale(icon/24,icon/24);

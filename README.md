@@ -1,7 +1,7 @@
 **简体中文** · [English](README_EN.md)
 
 <p align="center">
-  <img src="shared/src/main/resources/assets/atomchatvoice/icon.png" width="128" alt="AtomChat: Voice">
+  <a href="docs/icon.svg"><img src="shared/src/main/resources/assets/atomchatvoice/icon.png" width="128" height="128" alt="AtomChat: Voice"></a>
 </p>
 
 <h1 align="center">AtomChat: Voice</h1>
@@ -19,24 +19,43 @@ AtomChat: Voice 是 [AtomChat](https://github.com/NoWordz/AtomChat-Mod) 的语�
 
 ## 使用方法
 
-1. 在游戏中按 **V**，或打开 **AtomChat 设置 → 语音消息**，选择系统默认麦克风或指定设备。指定设备不可用时，请重新选择，Voice 不会自动切换到另一支麦克风。
+1. 进入世界后默认按 **V** 打开独立语音设置，无需 Mod Menu。在 Minecraft 的「选项 → 控制 → 按键绑定」中找到「打开语音设置」，即可改键或取消绑定。选择系统默认麦克风或指定设备；指定设备不可用时请重新选择。建议戴上耳机再开启输入测试，听本地耳返并观察音量条。输入增益默认 100%，可在 0–300% 之间调整。退出页面或切换设备会停止耳返。
 2. 在公聊或私聊中，点击发送按钮左边的麦克风。只想发给队友时，在公聊输入框的菜单里选 **队伍语音**。
 3. 首次使用时阅读提示并确认。录音时可查看波形和计时，再点麦克风停止。每条最长 60 秒，到时自动停录。
 4. 点播放试听，点 **发送** 才会发出。按 **Esc** 取消。
 
+HUD 与聊天面板显示相同的播放键、波形和时长。私聊横幅显示蓝色 **[语音]**、波形和时长，空间不足时从末尾截断。
+
 ## 安装与兼容性
 
-在服务器和收发双方的客户端安装与 Minecraft 及加载器匹配的 AtomChat 和 Voice，并满足 AtomChat 自身的依赖。无需安装 Simple Voice Chat。当前开发版需要带有附属快捷键接口的 AtomChat，早期同版本测试包可能缺少该接口。
+服务器和收发语音的客户端都要安装 **AtomChat 1.2.3** 与 **Voice 0.3.0**，客户端还需要 **AtomLib**。按下表选择配套版本，无需安装 Simple Voice Chat。
+
+早期同号的 AtomChat 1.2.3 可能缺少 LiveChannel、独立面板或 HUD 语音渲染支持。遇到兼容性提示或 HUD 不显示语音时，请换用配套构建。
+
+| Minecraft | 加载器 | 游戏 Java | 额外前置 | 构建目标（`-Ptarget`） |
+| --- | --- | --- | --- | --- |
+| 26.3 | Fabric Loader 0.19.3+ | 25 | Fabric API 0.160.5+ | `26.3-fabric` |
+| 26.2 | Fabric Loader 0.18.4+ | 25 | Fabric API 0.152.1+ | `26.2-fabric` |
+| 26.1.2 | Fabric Loader 0.18.4+ | 25 | Fabric API 0.145.4+ | `26.1.2-fabric` |
+| 1.21.11 | Fabric Loader 0.17.3+ | 21 | Fabric API 0.139.4+ | `1.21.11-fabric` |
+| 1.21.1 | Fabric Loader 0.16.9+ | 21 | Fabric API | `1.21.1-fabric` |
+| 1.21.1 | NeoForge 21.1+ | 21 | — | `1.21.1-neoforge` |
+| 1.20.1 | Fabric Loader 0.16.10+ | 17 | Fabric API 0.92.6+ | `1.20.1-fabric` |
+| 1.20.1 | Forge 47+ | 17 | — | `1.20.1-forge` |
 
 语音通过游戏连接转发给在线接收者。服务器不把音频写入磁盘，后来加入的玩家无法从公聊历史补听。
 
 ## 开发与构建
 
-使用 JDK 25 和 Gradle 9.8.2，在仓库根目录执行以下命令。将路径换成对应的 AtomChat JAR，其他构建目标见 [构建脚本](build.gradle)。
+使用 Gradle（实测 9.6.0）和能读取配套 AtomChat JAR、支持目标 Java 版本的 JDK。构建全部八端可统一用 JDK 25，[构建脚本](build.gradle) 会按目标设置字节码版本。
+
+在仓库根目录执行下列命令。将 `<target>` 替换为表格最后一列的值，将 `<jar>` 替换为相同游戏版本和加载器的 AtomChat JAR 路径。
 
 ~~~sh
-gradle jar -Ptarget=1.21.1-fabric -PatomchatApi=/path/to/atomchat.jar
+gradle jar "-Ptarget=<target>" "-PatomchatApi=<jar>"
 ~~~
+
+产物：`platforms/<target>/build/libs/AtomChat-Voice-<Loader>-<Minecraft>-v0.3.0.jar`
 
 ## 第三方组件与致谢
 

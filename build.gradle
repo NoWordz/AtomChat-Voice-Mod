@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-version = '0.2.0'
+version = '0.3.0'
 
 def matrix = [
     '1.20.1-fabric': [loader:'fabric', minecraft:'1.20.1', java:17, fabric:'0.16.9'],
@@ -76,6 +76,7 @@ tasks.named('processResources') {
     def description = 'Send and receive voice messages in AtomChat'
     def credits = 'Skija via AtomChat, Opus4J, RNNoise4J, Opus, RNNoise'
     def metadata = new LinkedHashMap(target) + [version: project.version, modLicense: 'MIT',
+        modRepository: 'https://github.com/NoWordz/AtomChat-Voice-Mod',
         modAuthor: author, modDescription: description, modCredits: credits,
         fabricAuthors: groovy.json.JsonOutput.toJson([author]),
         fabricDescription: groovy.json.JsonOutput.toJson(description)]
@@ -94,7 +95,7 @@ tasks.named('jar') {
         exclude 'META-INF/**'
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
-    archiveFileName = "AtomChat-Voice-${target.loader.capitalize()}-${target.minecraft}-v${project.version}.jar"
+    archiveFileName = "AtomChat-Voice-${target.loader == 'neoforge' ? 'NeoForge' : target.loader.capitalize()}-${target.minecraft}-v${project.version}.jar"
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }

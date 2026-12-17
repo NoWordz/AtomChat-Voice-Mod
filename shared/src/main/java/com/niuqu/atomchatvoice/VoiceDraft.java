@@ -35,8 +35,7 @@ public final class VoiceDraft implements AutoCloseable {
         Recording take=recording;
         processing=new Thread(()->{
             try {
-                short[] pcm=take.preview();
-                VoiceAudio.clean(pcm);
+                short[] pcm=take.process(true);
                 byte[] bytes=Codec.pack(pcm);
                 short[] preview=Codec.unpack(bytes);
                 synchronized(this){
@@ -67,7 +66,7 @@ public final class VoiceDraft implements AutoCloseable {
         changedTo(destination);
         if (pending == null) return false;
         pending = null;
-        recording = new Recording();
+        recording = new Recording(InputGain.load());
         long id = ++generation;
         try {
             device = factory.apply(error -> failed(id, error, true));

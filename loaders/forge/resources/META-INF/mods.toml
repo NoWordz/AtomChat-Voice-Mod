@@ -2,10 +2,13 @@ modLoader="javafml"
 loaderVersion="[47,)"
 license="${modLicense}"
 
+issueTrackerURL="${modRepository}/issues"
+
 [[mods]]
 modId="atomchatvoice"
 version="${version}"
 authors="${modAuthor}"
+displayURL="${modRepository}"
 logoFile="assets/atomchatvoice/icon.png"
 displayName="AtomChat: Voice"
 description='''${modDescription}'''

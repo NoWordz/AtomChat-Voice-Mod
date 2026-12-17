@@ -46,12 +46,31 @@ public class VoiceProtocolTest {
                 assert replies.get(2).startsWith("audio "+key+" 0 ");
             }
         }
+        replies.clear();
+        server.receive(peer,"upload "+ticket+" begin "+Codec.text("public")+" "+good.length);
+        server.receive(peer,"upload "+ticket+" part 0 "+Codec.encode(good));
+        server.receive(peer,"upload "+ticket+" end");
+        assert replies.equals(List.of("ack " + ticket)) : replies;
         VoiceClient client=new VoiceClient();
+        replies.clear();
+        server.receive(peer, "play " + ticket + " tagged");
+        assert replies.equals(List.of("unavailable " + ticket)) : replies;
+        var pending = VoiceClient.class.getDeclaredField("requested");
+        pending.setAccessible(true);
+        var makeBubble = pending.getType().getDeclaredConstructors()[0];
+        makeBubble.setAccessible(true);
+        var bubble = makeBubble.newInstance(client, ticket, 960, good.length, new byte[24], peer.id(), "Alice", false);
+        pending.set(client, bubble);
+        client.receive("unavailable " + UUID.randomUUID());
+        client.receive("error");
+        assert pending.get(client) == bubble;
+        client.receive(replies.get(0));
+        assert pending.get(client) == null;
         var editor=VoiceClient.class.getDeclaredField("editor");
         editor.setAccessible(true);
         var ctor=editor.getType().getDeclaredConstructors()[0];
         ctor.setAccessible(true);
-        Object current=ctor.newInstance(client,"public",null);
+        Object current=ctor.newInstance(client,"public",null,"default");
         editor.set(client,current);
         for(var field:Map.of("parts",List.of(good),"index",2,"ticket",ticket).entrySet()){
             var f=current.getClass().getDeclaredField(field.getKey());

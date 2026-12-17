@@ -53,6 +53,16 @@ final class MicrophoneSelection {
         if (matches.size() != 1) blocked = selected;
         return selected.equals(blocked) ? Optional.empty() : Optional.of(matches.get(0));
     }
+    static String next(String selected, List<Device> devices) {
+        var current = resolve(selected, devices);
+        if (current.isEmpty() && !DEFAULT.equals(selected)) return DEFAULT;
+        var keys = devices.stream().map(MicrophoneSelection::key).toList();
+        for (int i = current.map(devices::indexOf).orElse(-1) + 1; i < keys.size(); i++) {
+            String candidate = keys.get(i);
+            if (keys.indexOf(candidate) == keys.lastIndexOf(candidate)) return encode(candidate);
+        }
+        return DEFAULT;
+    }
     static TargetDataLine targetLine(String selected) throws LineUnavailableException {
         if (selected == null || selected.equals(DEFAULT)) return AudioSystem.getTargetDataLine(AudioDevice.FORMAT);
         var device = resolve(selected, devices()).orElseThrow(() -> new LineUnavailableException("Selected microphone is unavailable"));

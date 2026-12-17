@@ -12,11 +12,17 @@ public final class VoiceServer implements LiveChannel.Server {
     private final Map<UUID,Long> last=new HashMap<>();
     private final Map<UUID,Map<String,Map<UUID,ReactionWire.Member>>> reactions=new HashMap<>();
     private final Map<UUID,UUID> uploads=new HashMap<>();
+    // A client keeps one draft per connection. Re-ack the last completed draft on retry.
+    private final Map<UUID, UUID> completed = new HashMap<>();
     private record Stream(UUID clip,int index){}
     private final Map<UUID,Stream> playing=new HashMap<>();
     private long revision, nextSweep;
-    public static void install(){LiveChannel.server(CHANNEL,new VoiceServer());}
+    public static void install() {
+        LiveChannel.server(CHANNEL, new VoiceServer());
+        System.getLogger("atomchatvoice").log(System.Logger.Level.INFO, "Voice relay registered");
+    }
     public void leave(UUID id){
+        completed.remove(id);
         Peer old=peers.remove(id);
         if(old!=null) relay.leave(id,old.connection());
         uploads.remove(id);dense.remove(id);last.remove(id);playing.remove(id);
@@ -73,6 +79,7 @@ public final class VoiceServer implements LiveChannel.Server {
             if(ticket!=null && parts.length==3 && parts[0].equals("begin")){
                 uploads.remove(id);
                 relay.discard(id);
+                if (ticket.equals(completed.get(id))) { p.send("ack " + ticket); return; }
                 if(!relay.begin(id,conn,Codec.string(parts[1]),Integer.parseInt(parts[2]),now))p.send("failed "+ticket);
                 else uploads.put(id,ticket);
             }else if(ticket!=null && parts.length==3 && parts[0].equals("part")){
@@ -96,6 +103,7 @@ public final class VoiceServer implements LiveChannel.Server {
                     int bin=i*legacy.length/levels.length;
                     legacy[bin]=(byte)Math.max(legacy[bin],levels[i]);
                 }
+                completed.put(id, ticket);
                 String full=Codec.encode(levels), compact=Codec.encode(legacy);
                 for(Peer recipient:peers.values()){
                     if(!relay.allowed(key,recipient.id(),recipient.connection(),now))continue;
@@ -111,7 +119,11 @@ public final class VoiceServer implements LiveChannel.Server {
                 for(Peer other:peers.values())if(relay.allowed(key,other.id(),other.connection(),now))other.send(payload);
             }else if(parts.length>=2 && (parts[0].equals("play")||parts[0].equals("react"))){
                 UUID key=UUID.fromString(parts[1]);
-                if(!relay.allowed(key,id,conn,now)){p.send("error");return;}
+                if (!relay.allowed(key,id,conn,now)) {
+                    boolean tagged = parts[0].equals("play") && parts.length == 3 && parts[2].equals("tagged");
+                    p.send(tagged ? "unavailable " + key : "error");
+                    return;
+                }
                 if(parts[0].equals("play")){
                     playing.put(id,new Stream(key,0));
                 }else if(parts.length==3){

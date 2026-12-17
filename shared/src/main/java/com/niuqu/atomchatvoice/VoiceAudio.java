@@ -9,7 +9,9 @@ import static com.niuqu.atomchatvoice.Codec.*;
 
 /** Native work is confined to the client audio workers. */
 final class VoiceAudio {
-    static void clean(short[] pcm) {
+    static boolean clean(short[] pcm) {
+        int voiced=0;
+        float confidence=0;
         try (var filter=new Denoiser()) {
             int n=filter.getFrameSize();
             if(n!=480)throw new IllegalStateException("Unexpected RNNoise frame size");
@@ -22,19 +24,23 @@ final class VoiceAudio {
                 if(start<pcm.length)System.arraycopy(pcm,start,frame,0,Math.min(n,pcm.length-start));
                 float speech=filter.denoiseInPlace(frame);
                 if(start==0)continue;
-                float dry=.12f+.16f*Math.max(0,Math.min(1,speech));
+                // Keep consonants between voiced frames; decay over several 10 ms blocks.
+                confidence=Math.max(confidence*.85f,Math.min(1,speech));
+                if(speech>=.95f)voiced++;
+                float dry=.12f+.58f*confidence;
                 for(int j=0;j<n && start-n+j<pcm.length;j++){
                     int i=start-n+j;
                     pcm[i]=(short)Math.round(frame[j]*(1-dry)+pcm[i]*dry);
                 }
             }
         } catch(Exception | LinkageError e){throw new IllegalStateException("RNNoise failed",e);}
+        return voiced>=3;
     }
     static byte[] encode(short[] pcm){
         if(pcm.length==0 || pcm.length>Recording.LIMIT)throw new IllegalArgumentException();
         var out=ByteBuffer.allocate(HEADER+frames(pcm.length)*(1+MAX_PACKET));
         out.putInt(pcm.length).put(waveform(pcm));
-        try(var encoder=new OpusEncoder(Recording.RATE,1,OpusEncoder.Application.VOIP)){
+        try(var encoder=new OpusEncoder(Recording.RATE,1,OpusEncoder.Application.AUDIO)){
             encoder.setMaxPayloadSize(MAX_PACKET);
             for(int i=0;i<frames(pcm.length);i++){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedException();

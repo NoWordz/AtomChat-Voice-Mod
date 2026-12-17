@@ -123,6 +123,12 @@ public final class AudioDevice implements VoiceDraft.Device {
         closed = true;
         if(worker!=null && worker!=Thread.currentThread())worker.interrupt();
         notifyAll();
-        if (active != null) { active.stop(); active.flush(); active.close(); active = null; }
+        DataLine line = active;
+        active = null;
+        if (line == null) return;
+        try (line) { line.stop(); line.flush(); }
+        catch (RuntimeException error) {
+            System.getLogger("atomchatvoice").log(System.Logger.Level.WARNING, "Audio close failed", error);
+        }
     }
 }

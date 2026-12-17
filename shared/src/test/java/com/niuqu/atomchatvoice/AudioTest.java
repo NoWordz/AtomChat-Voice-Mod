@@ -30,6 +30,21 @@ public class AudioTest {
                 assert gain>2 && gain<4.1;
             }else assert Arrays.equals(input,preview);
         }
+        short[] quiet=tone(1000,1200);
+        for(int gain:new int[]{0,100,110}){
+            Recording take=new Recording(gain);
+            take.append(quiet,quiet.length);
+            take.stop();
+            assert take.preview()[12]==4800*gain/100;
+        }
+        Recording hot=new Recording(300);
+        short[] loud=tone(1000,24000);
+        hot.append(loud,loud.length);
+        hot.stop();
+        short[] limited=hot.preview();
+        short[] cleaned=hot.process(true);
+        for(short sample:cleaned) assert Math.abs((int)sample)<=32766;
+        assert limited[12] < 32767 && limited[12] >= 24000 && Math.abs(2*limited[4]-limited[12])<5 : limited[12];
         Recording r=new Recording();
         try{r.send();throw new AssertionError();}catch(IllegalStateException expected){}
         short[] data=tone(440,8000);

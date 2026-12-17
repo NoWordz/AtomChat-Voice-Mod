@@ -9,6 +9,9 @@ public final class Recording {
     private State state = State.RECORDING;
     private short[] samples = new short[LIMIT];
     private int size;
+    private final int gain;
+    public Recording() { this(100); }
+    Recording(int gain) { this.gain = gain; }
 
     public synchronized State state() { return state; }
     public synchronized int size() { return size; }
@@ -23,15 +26,12 @@ public final class Recording {
     public synchronized void stop() {
         if (state == State.RECORDING) {
             if (size == 0) cancel();
-            else {
-                boolean mostlyRumble = suppressRumble();
-                if (!mostlyRumble) liftQuietClip();
-                state = State.PREVIEW;
-            }
+            else state = State.PREVIEW;
         }
     }
     // Estimate sub-bass energy first, so clean clips bypass filtering entirely.
-    private boolean suppressRumble() {
+    private static boolean suppressRumble(short[] samples) {
+        int size = samples.length;
         double k = Math.tan(Math.PI * 80 / RATE);
         double norm = 1 / (1 + Math.sqrt(2)*k + k*k);
         double a1 = 2*(k*k-1)*norm, a2 = (1-Math.sqrt(2)*k+k*k)*norm;
@@ -55,7 +55,8 @@ public final class Recording {
         return low > total*.7;
     }
     // One gain for the entire take: preserve pauses and leave normal recordings alone.
-    private void liftQuietClip() {
+    private static void liftQuietClip(short[] samples) {
+        int size = samples.length;
         int peak = 0;
         boolean active = false;
         for (int start = 0; start < size; start += Spectrum.N) {
@@ -76,9 +77,18 @@ public final class Recording {
         double gain = Math.min(4, 8000.0 / peak);
         for (int i = 0; i < size; i++) samples[i] = (short)Math.round(samples[i] * gain);
     }
-    public synchronized short[] preview() {
+    private synchronized short[] snapshot() {
         if (state != State.PREVIEW) throw new IllegalStateException(state.name());
         return Arrays.copyOf(samples, size);
+    }
+    public short[] preview() { return process(false); }
+    short[] process(boolean denoise) {
+        short[] pcm = snapshot();
+        boolean rumble = suppressRumble(pcm);
+        boolean speech = !denoise || VoiceAudio.clean(pcm);
+        if (!rumble && speech) liftQuietClip(pcm);
+        InputGain.applyLimited(pcm, pcm.length, gain);
+        return pcm;
     }
     public synchronized short[] send() {
         short[] copy = preview();

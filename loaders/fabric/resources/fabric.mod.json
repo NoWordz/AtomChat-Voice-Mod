@@ -3,6 +3,7 @@
   "id": "atomchatvoice",
   "version": "${version}",
   "authors": ${fabricAuthors},
+  "contact": { "sources": "${modRepository}", "issues": "${modRepository}/issues" },
   "icon": "assets/atomchatvoice/icon.png",
   "name": "AtomChat: Voice",
   "description": ${fabricDescription},
