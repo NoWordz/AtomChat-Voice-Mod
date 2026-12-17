@@ -1,10 +1,15 @@
 {
   "atomchatvoice.title": "语音消息",
-  "atomchatvoice.warning": "发出的语音可被他人听见。点击「确定」或「不再提醒」开始录音",
+  "atomchatvoice.warning": "发出的语音可被他人听见。可在游戏中按 V 打开设置，选择麦克风。点击「确定」或「不再提醒」开始录音",
   "atomchatvoice.remember": "不再提醒",
   "atomchatvoice.confirm": "确定",
   "atomchatvoice.team": "队伍语音",
   "atomchatvoice.offline": "当前会话无法发送语音",
   "atomchatvoice.missing": "未检测到可用的麦克风",
-  "atomchatvoice.failed": "语音发送失败，录音已保留，可重试"
+  "atomchatvoice.failed": "语音发送失败，录音已保留，可重试",
+  "atomchatvoice.device.title": "输入设备",
+  "atomchatvoice.device.default": "系统默认麦克风",
+  "atomchatvoice.device.none": "未检测到可用的麦克风",
+  "atomchatvoice.device.unavailable": "所选麦克风不可用，请重新选择",
+  "atomchatvoice.device.save_error": "无法保存麦克风设置"
 }

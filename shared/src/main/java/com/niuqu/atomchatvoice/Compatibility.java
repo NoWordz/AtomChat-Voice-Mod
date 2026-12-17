@@ -14,9 +14,12 @@ final class Compatibility {
         try {
             Class.forName("com.atom.chat.api.ui.ComposerUi$Button",false,Compatibility.class.getClassLoader())
                 .getMethod("besideSend",java.util.function.BooleanSupplier.class);
+            var loader = Compatibility.class.getClassLoader();
+            var shortcut = Class.forName("com.atom.chat.api.ui.NavigationUi$Shortcut", false, loader);
+            Class.forName("com.atom.chat.api.ui.NavigationUi", false, loader).getMethod("registerShortcut", shortcut);
             return true;
         } catch(ReflectiveOperationException | LinkageError missing){
-            System.getLogger("atomchatvoice").log(System.Logger.Level.ERROR,"Voice disabled: install the updated AtomChat 1.2.3 build with besideSend",missing);
+            System.getLogger("atomchatvoice").log(System.Logger.Level.ERROR,"Voice disabled: install the updated AtomChat 1.2.3 build with besideSend and settings shortcuts",missing);
             return false;
         }
     }

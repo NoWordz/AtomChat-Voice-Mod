@@ -10,7 +10,9 @@ public final class AudioDevice implements VoiceDraft.Device {
     private volatile DataLine active;
     private volatile boolean closed;
     private final Consumer<Exception> failure;
-    public AudioDevice(Consumer<Exception> failure) { this.failure = failure; }
+    private final String microphone;
+    public AudioDevice(Consumer<Exception> failure) { this(failure, MicrophoneSelection.selected()); }
+    public AudioDevice(Consumer<Exception> failure, String microphone) { this.failure = failure; this.microphone = microphone; }
     public static boolean available() {
         return AudioSystem.isLineSupported(new DataLine.Info(TargetDataLine.class, FORMAT));
     }
@@ -53,7 +55,9 @@ public final class AudioDevice implements VoiceDraft.Device {
     }
     public void capture(Recording draft, Consumer<Spectrum> update) {
         launch(() -> {
-            try (var input = AudioSystem.getTargetDataLine(FORMAT)) {
+            TargetDataLine selectedLine = MicrophoneSelection.targetLine(microphone);
+            if (selectedLine == null) throw new LineUnavailableException("Selected microphone is no longer available");
+            try (var input = selectedLine) {
                 if (closed || draft.state() != Recording.State.RECORDING) return;
                 input.open(FORMAT);
                 if (!activate(input)) return;

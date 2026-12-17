@@ -6,6 +6,7 @@ license="${modLicense}"
 modId="atomchatvoice"
 version="${version}"
 authors="${modAuthor}"
+logoFile="assets/atomchatvoice/icon.png"
 displayName="AtomChat: Voice"
 description='''${modDescription}'''
 credits="${modCredits}"

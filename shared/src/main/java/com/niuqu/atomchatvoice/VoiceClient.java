@@ -42,12 +42,17 @@ public final class VoiceClient implements LiveChannel.Client {
     private Object connection;
     public static void install(){
         var client=new VoiceClient();
+        NavigationUi.registerPage(SETTINGS, new NavigationUi.Page(PREFIX+"title", MicrophoneSettingsPage::new));
+        NavigationUi.registerShortcut(new NavigationUi.Shortcut(SETTINGS, SETTINGS, 86)); // GLFW_KEY_V
         LiveChannel.client(VoiceServer.CHANNEL,client);
         UiContributions.whenGraphicsReady("atomchatvoice:icons",client::buttons);
     }
+    private static final String SETTINGS="atomchatvoice:settings";
     private void buttons(){
         Path mic=Path.makeFromSVGString("M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8");
         ComposerUi.buttons().add("atomchatvoice:mic",new ComposerUi.Button(mic,c->press(c,false),ComposerUi.ButtonShape.SQUARE).besideSend(()->editor!=null),Position.before(ComposerUi.SEND_BUTTON));
+        SettingsUi.home().add(SETTINGS, new SettingsUi.HomeEntry(PREFIX+"title", mic, SETTINGS),
+                Position.after("atomchat:settings/chat"));
         ComposerUi.menu().add("atomchatvoice:team",new ComposerUi.MenuItem(PREFIX+"team",mic,c->press(c,true)),Position.last());
     }
     public void connected(Consumer<String> send){disconnected();connection=new Object();transmit=send;helloAt=System.currentTimeMillis()+15000;previouslyAllowed=true;send.accept("hello");}
@@ -60,6 +65,11 @@ public final class VoiceClient implements LiveChannel.Client {
         if(editor!=null){if(editor.draft.previewReady()){stopPlayback();editor.draft.listen();}else editor.draft.stop();return;}
         String route=group?(team==null?null:"team:"+team):c.destination();
         if(!allowed() || route==null || route.startsWith("private:") && !online.contains(UUID.fromString(route.substring(8))) || group && !"public".equals(c.destination())){c.notice(PREFIX+"offline");return;}
+        String selected = MicrophoneSelection.selected();
+        if (!MicrophoneSelection.DEFAULT.equals(selected) && MicrophoneSelection.resolve(selected, MicrophoneSelection.devices()).isEmpty()) {
+            c.notice(PREFIX+"device.unavailable");
+            return;
+        }
         if(!AudioDevice.available()){c.notice(PREFIX+"missing");return;}
         stopPlayback();
         Editor e=new Editor(route,c);editor=e;c.start(e);
