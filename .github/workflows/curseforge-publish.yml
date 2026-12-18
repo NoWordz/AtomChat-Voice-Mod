@@ -1,0 +1,145 @@
+name: Publish to CurseForge
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      target:
+        type: string
+        default: all
+      resume_run_id:
+        type: string
+      dry_run:
+        type: boolean
+        default: false
+    secrets:
+      CURSEFORGE_UPLOAD_TOKEN:
+        required: false
+      CURSEFORGE_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'AtomChat: Voice GitHub Release tag (e.g. v0.3.0)'
+        type: string
+        required: true
+      target:
+        description: all or one target (e.g. 26.3-fabric)
+        type: string
+        default: all
+      resume_run_id:
+        description: Previous GitHub Actions run ID containing a submission receipt
+        type: string
+      dry_run:
+        description: Show the file list and metadata without uploading
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: curseforge-publish
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - id: check
+        name: Check CurseForge configuration
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          HAS_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN != '' || secrets.CURSEFORGE_TOKEN != '' }}
+          # A reusable workflow inherits the caller's event and workflow ref.
+          DIRECT: ${{ contains(github.workflow_ref, '/.github/workflows/curseforge-publish.yml@') }}
+        run: |
+          if [[ "$DIRECT" != true && "$HAS_TOKEN" != true ]]; then
+            echo '::notice::Skipping CurseForge publication because no upload token is configured.'
+            exit 0
+          fi
+          if [[ "$DRY_RUN" != true && "$HAS_TOKEN" != true ]]; then
+            echo '::error::A CurseForge upload token is required for manual publication.'
+            exit 1
+          fi
+          echo 'proceed=true' >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: preflight
+    if: needs.preflight.outputs.proceed == 'true'
+    name: Publish release JARs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test the publisher
+        run: python -m unittest discover -s tools -p test_publish_curseforge.py
+      - name: Locate receipt on retry
+        id: previous
+        if: ${{ !inputs.dry_run && (github.run_attempt > 1 || inputs.resume_run_id != '') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUME: ${{ inputs.resume_run_id }}
+        shell: bash
+        run: |
+          if [[ -n "$RESUME" && ! "$RESUME" =~ ^[0-9]+$ ]]; then exit 1; fi
+          runs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then
+            count=$(gh api "$runs/artifacts?name=curseforge-submissions" --jq '.total_count')
+            if [[ "$count" != 0 ]]; then
+              RESUME=$GITHUB_RUN_ID
+            else
+              for ((i=1; i<GITHUB_RUN_ATTEMPT; i++)); do
+                started=$(gh api --paginate "$runs/attempts/$i/jobs?per_page=100" --jq '.jobs[].steps[]? | select(.name == "Publish selected Voice JARs" and .conclusion != "skipped") | .name')
+                if [[ -n "$started" ]]; then
+                  echo '::error::Missing receipt after possible upload. Check the CurseForge dashboard before starting another run.'
+                  exit 1
+                fi
+              done
+            fi
+          fi
+          echo "run=$RESUME" >> "$GITHUB_OUTPUT"
+      - name: Recover submission receipt
+        if: steps.previous.outputs.run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: curseforge-submissions
+          path: ${{ runner.temp }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run }}
+      - name: Publish selected Voice JARs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURSEFORGE_UPLOAD_TOKEN: ${{ !inputs.dry_run && (secrets.CURSEFORGE_UPLOAD_TOKEN || secrets.CURSEFORGE_TOKEN) || '' }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RECEIPT: ${{ runner.temp }}/curseforge-submissions.json
+        run: |
+          mode=()
+          if [[ "$DRY_RUN" == true ]]; then
+            mode+=(--dry-run)
+          fi
+          python tools/publish_curseforge.py --tag "$TAG" --target "${TARGET:-all}" \
+            --receipt "$RECEIPT" "${mode[@]}"
+      - name: Save submitted file IDs
+        if: ${{ always() && !inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: curseforge-submissions
+          path: ${{ runner.temp }}/curseforge-submissions.json
+          if-no-files-found: ignore
+          overwrite: true

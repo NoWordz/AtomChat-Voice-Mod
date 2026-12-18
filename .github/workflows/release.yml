@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      paired_build:
+        description: Rehearse with the paired AtomChat 1.2.3 CI build instead of its Release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - id: plan
+        run: python tools/release.py --tag "$TAG" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest discover -s tools
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.prepare.outputs.targets) }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.6.0'
+      - name: Fetch matching AtomChat API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAIRED: ${{ inputs.paired_build }}
+        run: |
+          repo=NoWordz/AtomChat-Mod
+          mc="${TARGET%-*}"
+          loader="${TARGET##*-}"
+          if [[ "$PAIRED" == true ]]; then
+            gh run download 50102515054 -R "$repo" -n "atomchat-pair-$TARGET" -D host
+          else
+            gh release download v1.2.3 -R "$repo" -p "*-$mc-v1.2.3.jar" -D host
+          fi
+          shopt -s nocaseglob nullglob
+          jars=(host/[Aa]tom[Cc]hat-$loader-"$mc"-v1.2.3.jar)
+          [[ ${#jars[@]} == 1 ]] || { ls host; exit 1; }
+          echo "HOST=${jars[0]}" >> "$GITHUB_ENV"
+      - run: gradle jar "-Ptarget=$TARGET" "-PatomchatApi=$HOST" --stacktrace
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voice-${{ matrix.target }}
+          path: platforms/${{ matrix.target }}/build/libs/*.jar
+          if-no-files-found: error
+
+  assemble:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: voice-*
+          path: dist
+          merge-multiple: true
+      - run: python tools/release.py --tag "$TAG" --dist dist
+      - name: Create GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file release-notes.md "${flags[@]}" dist/*.jar
+
+  curseforge:
+    needs: assemble
+    if: github.event_name == 'push' && !contains(github.ref_name, '-') && vars.CURSEFORGE_PROJECT_ID != ''
+    uses: ./.github/workflows/curseforge-publish.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN || secrets.CURSEFORGE_TOKEN }}
